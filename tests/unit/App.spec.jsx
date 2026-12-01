@@ -899,7 +899,7 @@ describe('App', () => {
   });
 
   test.each([
-    ['Donate', 'https://next.privat24.ua/send/k8m2w'],
+    ['Donate', 'https://viewer360.app/donate/'],
     ['View changelog', 'https://github.com/shturnev/ubuntu-360-player/releases'],
   ])('preserves the %s external link in Settings', async (label, url) => {
     renderApp();
