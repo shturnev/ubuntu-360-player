@@ -1,6 +1,10 @@
 # CHANGELOG
 All notable changes to this project will be documented in this file.
 
+## [3.12.1] - 2026-12-01
+### Changed
+- Fix donation link ([#111](https://github.com/shturnev/ubuntu-360-player/pull/111))
+
 ## [3.12.0] - 2026-12-01
 ### Changed
 - Add screenshot format controls and fix INSP import ([#110](https://github.com/shturnev/ubuntu-360-player/pull/110))
