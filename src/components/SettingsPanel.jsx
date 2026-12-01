@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import ShortcutList from './ShortcutList.jsx';
 import lensFov from '../lensFov.json';
 
-const donateUrl = 'https://www.privat24.ua/send/krdrh';
+const donateUrl = 'https://next.privat24.ua/send/k8m2w';
 const changeLogUrl = 'https://github.com/shturnev/ubuntu-360-player/releases';
 const websiteUrl = 'https://viewer360.app/';
 
