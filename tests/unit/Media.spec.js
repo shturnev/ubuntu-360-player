@@ -544,7 +544,7 @@ describe('Media', () => {
     );
   });
 
-  test.each(['other warning', 'different file', 'tool failure'])(
+  test.each(['other warning', 'different file', 'tool failure', 'shorter profile', 'longer profile'])(
     'does not suppress %s when processing an invalid source ICC profile',
     async (condition) => {
       const source = path.join(tempDir, 'source.insp');
@@ -552,7 +552,8 @@ describe('Media', () => {
       fs.writeFileSync(source, 'source');
       writeJpeg(target);
       const original = fs.readFileSync(target);
-      const iccWarning = `Warning: Bad length ICC_Profile (length 608) - ${
+      const length = condition === 'shorter profile' ? 607 : condition === 'longer profile' ? 609 : 608;
+      const iccWarning = `Warning: Bad length ICC_Profile (length ${length}) - ${
         condition === 'different file' ? target : source
       }\n`;
       const stderr =
