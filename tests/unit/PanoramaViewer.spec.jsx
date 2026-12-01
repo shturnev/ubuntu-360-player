@@ -2,10 +2,24 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import PanoramaViewer from '../../src/components/PanoramaViewer.jsx';
 import ViewerOverlay from '../../src/components/ViewerOverlay.jsx';
+import { SCREENSHOT_FORMATS } from '../../src/screenshot.js';
 
 describe('PanoramaViewer', () => {
   const makeWebGL = () => {
     const gl = {
+      MAX_VIEWPORT_DIMS: 1,
+      MAX_RENDERBUFFER_SIZE: 2,
+      NO_ERROR: 0,
+      getParameter: jest.fn((key) => (key === 1 ? [8192, 8192] : 8192)),
+      getError: jest.fn(() => 0),
+      isContextLost: jest.fn(() => false),
+      finish: jest.fn(),
+      get drawingBufferWidth() {
+        return document.querySelector('.panorama-canvas')?.width;
+      },
+      get drawingBufferHeight() {
+        return document.querySelector('.panorama-canvas')?.height;
+      },
       createShader: jest.fn(() => ({})),
       shaderSource: jest.fn(),
       compileShader: jest.fn(),
@@ -955,9 +969,12 @@ describe('PanoramaViewer', () => {
     render(
       <PanoramaViewer ref={ref} source="http://localhost:3000/big/photo-1000.jpg" type="image" alt="photo-1000.jpg" />
     );
-    fireEvent.load(document.querySelector('.panorama-source'));
+    const image = document.querySelector('.panorama-source');
+    Object.defineProperty(image, 'naturalWidth', { value: 4000 });
+    Object.defineProperty(image, 'naturalHeight', { value: 2000 });
+    fireEvent.load(image);
 
-    await expect(ref.current.captureScreenshot()).resolves.toBe(blob);
+    await expect(ref.current.captureScreenshot(SCREENSHOT_FORMATS[0])).resolves.toBe(blob);
 
     expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.92);
   });
@@ -977,11 +994,66 @@ describe('PanoramaViewer', () => {
     video.pause = jest.fn();
     await act(async () => {
       fireEvent.loadedData(video);
-      await expect(ref.current.captureScreenshot()).resolves.toBe(blob);
+      await expect(ref.current.captureScreenshot(SCREENSHOT_FORMATS[0])).resolves.toBe(blob);
     });
 
     expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.92);
     expect(video.pause).not.toHaveBeenCalled();
+  });
+
+  test.each(['image', 'video'])('exports %s at source-derived size independently of the window', async (type) => {
+    const ref = { current: null };
+    const sizes = [];
+    HTMLCanvasElement.prototype.toBlob = jest.fn(function (callback) {
+      sizes.push([this.width, this.height]);
+      callback(new Blob(['jpeg']));
+    });
+    const gl = makeWebGL();
+    const queuedRaf = [];
+    window.requestAnimationFrame = jest.fn((callback) => {
+      queuedRaf.push(callback);
+      return queuedRaf.length;
+    });
+    render(
+      <PanoramaViewer
+        ref={ref}
+        source="http://localhost/media"
+        type={type}
+        alt="media"
+        orientation={{ yaw: 10, pitch: 20, roll: 30 }}
+      />
+    );
+    const media = document.querySelector('.panorama-source');
+    const canvas = document.querySelector('.panorama-canvas');
+    if (type === 'image') {
+      Object.defineProperty(media, 'naturalWidth', { value: 4000 });
+      Object.defineProperty(media, 'naturalHeight', { value: 2000 });
+      fireEvent.load(media);
+      act(() => queuedRaf.splice(0).forEach((callback) => callback()));
+    } else {
+      Object.defineProperty(media, 'readyState', { value: 2 });
+      Object.defineProperty(media, 'videoWidth', { value: 4000 });
+      Object.defineProperty(media, 'videoHeight', { value: 2000 });
+      fireEvent.loadedData(media);
+    }
+    Object.defineProperty(canvas, 'clientWidth', { value: 200, configurable: true });
+    Object.defineProperty(canvas, 'clientHeight', { value: 100, configurable: true });
+    await act(async () => {
+      await ref.current.captureScreenshot(SCREENSHOT_FORMATS[1]);
+    });
+    Object.defineProperty(canvas, 'clientWidth', { value: 1200, configurable: true });
+    Object.defineProperty(canvas, 'clientHeight', { value: 800, configurable: true });
+    await act(async () => {
+      await ref.current.captureScreenshot(SCREENSHOT_FORMATS[1]);
+    });
+    expect(sizes[0]).toEqual(sizes[1]);
+    expect(sizes[0][0] * 16).toBe(sizes[0][1] * 9);
+    expect(gl.uniform1f).toHaveBeenCalledWith(2, expect.closeTo((10 * Math.PI) / 180));
+    fireEvent.wheel(canvas, { deltaY: -300 });
+    await act(async () => {
+      await ref.current.captureScreenshot(SCREENSHOT_FORMATS[1]);
+    });
+    expect(sizes[2][0]).toBeLessThan(sizes[1][0]);
   });
 
   test('does not expose screenshot capture when the panorama falls back', () => {
@@ -998,6 +1070,6 @@ describe('PanoramaViewer', () => {
     fireEvent.error(document.querySelector('.panorama-source'));
 
     expect(onCaptureReadyChange).not.toHaveBeenCalledWith(true);
-    expect(screen.queryByRole('button', { name: 'Save screenshot' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open screenshot menu' })).not.toBeInTheDocument();
   });
 });

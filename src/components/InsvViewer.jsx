@@ -3,6 +3,7 @@ import { createInsvPlayback } from '../insvPlayback.js';
 import { INSV_FRAGMENT_SHADER, INSV_VERTEX_SHADER } from '../insvProjection.js';
 import geometry from '../insvGeometry.json';
 import lensFov from '../lensFov.json';
+import { captureCanvas, lensDensity, screenshotDimensions } from '../screenshot.js';
 import VideoControls from './VideoControls.jsx';
 import './PanoramaViewer.scss';
 
@@ -43,6 +44,7 @@ const InsvViewer = forwardRef(function InsvViewer(
     onToggleFullscreen,
     isFullscreen,
     onCaptureReadyChange,
+    screenshotFormat,
   },
   ref
 ) {
@@ -52,8 +54,10 @@ const InsvViewer = forwardRef(function InsvViewer(
   const playbackRef = useRef(null);
   const autoPlayRef = useRef(true);
   const drawRef = useRef(() => {});
+  const captureRef = useRef(null);
   const camera = useRef({ yaw: 0, pitch: 0, fov: 1.2, drag: null });
   const flatRef = useRef(flatProjection);
+  const screenshotFormatRef = useRef(screenshotFormat);
   const horizonRef = useRef([]);
   const correctionReadyRef = useRef(false);
   const captureReadyRef = useRef(false);
@@ -80,6 +84,11 @@ const InsvViewer = forwardRef(function InsvViewer(
   }, [flatProjection]);
 
   useEffect(() => {
+    screenshotFormatRef.current = screenshotFormat;
+    drawRef.current();
+  }, [screenshotFormat]);
+
+  useEffect(() => {
     if (!validLensFov) {
       lensFovRef.current = null;
       setMessage('Invalid INSV lens field of view.');
@@ -99,17 +108,9 @@ const InsvViewer = forwardRef(function InsvViewer(
       if (firstRef.current?.paused) void playbackRef.current?.play();
       else playbackRef.current?.pause();
     },
-    async captureScreenshot() {
-      const canvas = canvasRef.current;
-      if (!captureReadyRef.current || !canvas) throw new Error('The 360° view is not ready to save.');
-      try {
-        drawRef.current();
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
-        if (!blob) throw new Error('Unable to encode the 360° view.');
-        return blob;
-      } catch (error) {
-        throw new Error('Unable to capture the current 360° view.');
-      }
+    async captureScreenshot(format) {
+      if (!captureReadyRef.current || !captureRef.current) throw new Error('The 360° view is not ready to save.');
+      return captureRef.current(format);
     },
   }));
 
@@ -145,6 +146,7 @@ const InsvViewer = forwardRef(function InsvViewer(
     let hasFrame = false;
     let uploaded = [null, null];
     let integrityTimer;
+    let resizeObserver;
     let checking = false;
     const abortChecks = new AbortController();
     camera.current = { yaw: 0, pitch: 0, fov: 1.2, drag: null };
@@ -170,17 +172,18 @@ const InsvViewer = forwardRef(function InsvViewer(
       setMessage(error?.message || String(error));
     };
 
-    const draw = () => {
+    const draw = (captureWidth, captureHeight) => {
       if (disposed || failed || !hasFrame) return;
       const ratio = window.devicePixelRatio || 1;
-      const width = Math.max(1, Math.floor(canvas.clientWidth * ratio));
-      const height = Math.max(1, Math.floor(canvas.clientHeight * ratio));
+      const width = captureWidth ?? Math.max(1, Math.floor(canvas.clientWidth * ratio));
+      const height = captureHeight ?? Math.max(1, Math.floor(canvas.clientHeight * ratio));
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
       gl.viewport(0, 0, width, height);
       gl.uniform1i(gl.getUniformLocation(program, 'flatProjection'), flatRef.current ? 1 : 0);
+      gl.uniform1i(gl.getUniformLocation(program, 'screenshotComposition'), screenshotFormatRef.current ? 1 : 0);
       gl.uniform1f(gl.getUniformLocation(program, 'yaw'), camera.current.yaw);
       gl.uniform1f(gl.getUniformLocation(program, 'pitch'), camera.current.pitch);
       gl.uniform1f(gl.getUniformLocation(program, 'fieldOfView'), camera.current.fov);
@@ -198,6 +201,7 @@ const InsvViewer = forwardRef(function InsvViewer(
         duration: Number.isFinite(master.duration) ? master.duration : 0,
       });
     };
+    const handleResize = () => draw();
     const handleContextLost = (event) => {
       event.preventDefault();
       fail(new Error('WebGL was lost; synchronized INSV viewing is unavailable.'));
@@ -236,6 +240,11 @@ const InsvViewer = forwardRef(function InsvViewer(
       }
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       drawRef.current = draw;
+      captureRef.current = (format) => {
+        const density = lensDensity(videos, lensFovRef.current, geometry.radius);
+        const dimensions = screenshotDimensions(density, camera.current.fov, format, flatRef.current);
+        return captureCanvas(gl, canvas, dimensions, draw);
+      };
       const startPlayback = () => {
         playback = createInsvPlayback({
           videos,
@@ -282,7 +291,11 @@ const InsvViewer = forwardRef(function InsvViewer(
           video.src = index ? secondSource : firstSource;
         });
         canvas.addEventListener('webglcontextlost', handleContextLost);
-        window.addEventListener('resize', draw);
+        window.addEventListener('resize', handleResize);
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(() => draw());
+          resizeObserver.observe(canvas);
+        }
         integrityTimer = setInterval(async () => {
           if (checking || disposed || failed) return;
           checking = true;
@@ -352,13 +365,15 @@ const InsvViewer = forwardRef(function InsvViewer(
       abortChecks.abort();
       if (playbackRef.current === playback) playbackRef.current = null;
       drawRef.current = () => {};
+      captureRef.current = null;
       playback?.destroy();
       videos.forEach((video) => {
         video.removeEventListener('timeupdate', updateProgress);
         video.removeEventListener('loadedmetadata', updateProgress);
       });
       canvas.removeEventListener('webglcontextlost', handleContextLost);
-      window.removeEventListener('resize', draw);
+      window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       textures.forEach((texture) => gl.deleteTexture(texture));
       if (buffer) gl.deleteBuffer(buffer);
       if (program) gl.deleteProgram(program);
@@ -377,7 +392,10 @@ const InsvViewer = forwardRef(function InsvViewer(
   };
 
   return (
-    <div className={`panorama-viewer${flatProjection ? ' flat-projection' : ''}`}>
+    <div
+      className={`panorama-viewer${flatProjection ? ' flat-projection' : ''}${screenshotFormat ? ' screenshot-preview screenshot-video' : ''}`}
+      style={screenshotFormat ? { '--screenshot-ratio': screenshotFormat.width / screenshotFormat.height } : undefined}
+    >
       <video ref={firstRef} className="panorama-source" playsInline />
       <video ref={secondRef} className="panorama-source" playsInline muted />
       {message && (

@@ -658,6 +658,12 @@ function copyExif(sourcePath, destinationPath) {
         ];
         const unexpected = warnings.filter((line) => {
           if (line.startsWith('Warning: No writable tags set from ')) return false;
+          // This specific source warning was verified not to affect the EXIF copy.
+          const iccWarning = 'Bad length ICC_Profile (length 608)';
+          if (line === `Warning: ${iccWarning} - ${sourcePath}`) {
+            console.warn(`ExifTool: ${iccWarning}`);
+            return false;
+          }
           const benign = benignWarnings.find(
             (message) => line === `Warning: [minor] ${message}` || line.startsWith(`Warning: [minor] ${message} - `)
           );

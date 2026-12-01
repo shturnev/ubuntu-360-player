@@ -477,10 +477,12 @@ function App() {
         event.target?.closest?.('[contenteditable]:not([contenteditable="false"])')
       )
         return;
-      if (showSettings || document.querySelector('[aria-modal="true"], .orientation-correction')) return;
+      if (showSettings || document.querySelector('[aria-modal="true"], .orientation-correction, .lens-correction'))
+        return;
+      if (document.querySelector('.screenshot-menu') && action !== 'p') return;
       if (action === 'o') openDirectory();
       if (action === 'add-files') addFiles();
-      if (action === 'p') viewerRef.current?.saveScreenshot();
+      if (action === 'p') viewerRef.current?.openScreenshot();
       if (action === 's') saveCurrentMedia();
       if (action === 'f1') setShowSettings(true);
     };

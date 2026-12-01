@@ -5,6 +5,7 @@ import App from '../../src/App.jsx';
 
 let mockPanoramaPause;
 let mockCaptureReady;
+let mockCaptureScreenshot;
 
 jest.mock('../../src/PanoramaViewer.jsx', () => {
   const React = require('react');
@@ -17,6 +18,7 @@ jest.mock('../../src/PanoramaViewer.jsx', () => {
       onVideoPlaybackFailure,
       onVideoPlaybackSuccess,
       onCaptureReadyChange,
+      screenshotFormat,
     },
     ref
   ) {
@@ -24,16 +26,21 @@ jest.mock('../../src/PanoramaViewer.jsx', () => {
     if (!pauseRef.current) {
       pauseRef.current = jest.fn();
     }
+    const captureRef = React.useRef();
+    if (!captureRef.current) {
+      captureRef.current = jest.fn(async () => ({
+        arrayBuffer: async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer,
+      }));
+    }
     mockPanoramaPause = pauseRef.current;
+    mockCaptureScreenshot = captureRef.current;
     React.useImperativeHandle(ref, () => ({
       pause: pauseRef.current,
-      captureScreenshot: jest.fn(async () => ({
-        arrayBuffer: async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer,
-      })),
+      captureScreenshot: captureRef.current,
     }));
     React.useEffect(() => onCaptureReadyChange?.(mockCaptureReady), [onCaptureReadyChange]);
     return (
-      <div data-testid="panorama-viewer" data-source={source} data-type={type}>
+      <div data-testid="panorama-viewer" data-source={source} data-type={type} data-format={screenshotFormat?.label}>
         {type === 'video' && (
           <>
             <button type="button" onClick={onVideoPlaybackFailure}>
@@ -465,11 +472,14 @@ describe('App', () => {
     const second = { type: 'image', thumpName: 'second.jpg', bigName: 'second.jpg', origPath: '/media/second.jpg' };
     act(() => listeners['read-media-file']({}, second));
     click(container.querySelector('.media-card'));
+    keydown('p', { ctrlKey: true });
+    expect(container.querySelector('.screenshot-menu')).not.toBeNull();
     await act(async () => {
-      keydown('p', { ctrlKey: true });
+      button('Save screenshot').click();
       await Promise.resolve();
     });
     expect(api.savePanoramaScreenshot).toHaveBeenCalledTimes(1);
+    click(button('Close screenshot menu'));
     await act(async () => {
       keydown('s', { ctrlKey: true });
       await Promise.resolve();
@@ -767,12 +777,18 @@ describe('App', () => {
     act(() => listeners['open-dir']({}, false));
     loadMedia();
     click(container.querySelector('.media-card'));
+    keydown('з', { code: 'KeyP', ctrlKey: true });
+    expect(container.querySelector('.screenshot-menu')).not.toBeNull();
     await act(async () => {
-      keydown('з', { code: 'KeyP', ctrlKey: true });
-      keydown('і', { code: 'KeyS', ctrlKey: true });
+      button('Save screenshot').click();
       await Promise.resolve();
     });
     expect(api.savePanoramaScreenshot).toHaveBeenCalledTimes(1);
+    click(button('Close screenshot menu'));
+    await act(async () => {
+      keydown('і', { code: 'KeyS', ctrlKey: true });
+      await Promise.resolve();
+    });
     expect(api.saveCurrentMedia).toHaveBeenCalledWith({ origPath: media.origPath });
     keydown('ш', { code: 'KeyI' });
     expect(container.querySelector('.metadata-dialog')).not.toBeNull();
@@ -1315,6 +1331,7 @@ describe('App', () => {
     loadMedia();
     click(container.querySelector('.media-card'));
 
+    click(button('Open screenshot menu'));
     await act(async () => {
       click(button('Save screenshot'));
       await Promise.resolve();
@@ -1334,6 +1351,7 @@ describe('App', () => {
     loadMedia();
     click(container.querySelector('.media-card'));
 
+    click(button('Open screenshot menu'));
     await act(async () => {
       click(button('Save screenshot'));
       await Promise.resolve();
@@ -1356,6 +1374,7 @@ describe('App', () => {
     loadMedia();
     click(container.querySelector('.media-card'));
 
+    click(button('Open screenshot menu'));
     click(button('Save screenshot'));
     keydown('p', { ctrlKey: true });
 
@@ -1363,12 +1382,35 @@ describe('App', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+
     expect(api.savePanoramaScreenshot).toHaveBeenCalledTimes(1);
     await act(async () => {
       resolveSave({ success: true });
       await Promise.resolve();
     });
     expect(button('Save screenshot')).toBeDefined();
+  });
+
+  test('selects every screenshot format and restores the viewer when closed with Escape', async () => {
+    renderApp();
+    loadMedia();
+    click(container.querySelector('.media-card'));
+    click(button('Open screenshot menu'));
+    expect(document.activeElement.value).toBe('16:9');
+    for (const format of ['16:9', '9:16', '4:3', '3:4', '1:1']) {
+      const radio = container.querySelector(`input[value="${format}"]`);
+      click(radio);
+      expect(container.querySelector('[data-testid="panorama-viewer"]').dataset.format).toBe(format);
+    }
+    await act(async () => {
+      button('Save screenshot').click();
+      await Promise.resolve();
+    });
+    expect(mockCaptureScreenshot).toHaveBeenCalledWith(expect.objectContaining({ label: '1:1' }));
+    keydown('Escape');
+    expect(container.querySelector('.screenshot-menu')).toBeNull();
+    expect(container.querySelector('[data-testid="panorama-viewer"]').dataset.format).toBeUndefined();
+    expect(document.activeElement).toBe(button('Open screenshot menu'));
   });
 
   test('ignores a response from an earlier metadata request for the same file', () => {

@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import VideoControls from './VideoControls.jsx';
+import { captureCanvas, panoramaDensity, screenshotDimensions } from '../screenshot.js';
 import './PanoramaViewer.scss';
 
 const vertexShaderSource = `
@@ -152,6 +153,7 @@ const PanoramaViewer = forwardRef(function PanoramaViewer(
     isOrientationEditing = false,
     onOrientationChange,
     showAlignmentGuides = false,
+    screenshotFormat,
   },
   ref
 ) {
@@ -237,22 +239,13 @@ const PanoramaViewer = forwardRef(function PanoramaViewer(
         video.pause();
       }
     },
-    async captureScreenshot() {
+    async captureScreenshot(format) {
       const canvas = canvasRef.current;
       if (!captureReady.current || !canvas || !captureFrame.current) {
         throw new Error('The 360° view is not ready to save.');
       }
 
-      try {
-        captureFrame.current();
-        const blob = await new Promise((resolve, reject) => {
-          canvas.toBlob((result) => resolve(result), 'image/jpeg', 0.92);
-        });
-        if (!blob) throw new Error('Unable to encode the 360° view.');
-        return blob;
-      } catch (error) {
-        throw new Error('Unable to capture the current 360° view.');
-      }
+      return captureFrame.current(format);
     },
   }));
 
@@ -440,10 +433,11 @@ const PanoramaViewer = forwardRef(function PanoramaViewer(
         gl.viewport(0, 0, width, height);
       };
 
-      const drawFrame = () => {
+      const drawFrame = (width, height) => {
         if (failed || disposed) return;
 
-        resize();
+        if (width === undefined) resize();
+        else gl.viewport(0, 0, width, height);
         const { yaw, pitch, fieldOfView } = camera.current;
         const correction = orientationRef.current;
         const viewYaw = flatProjectionRef.current ? 0 : yaw;
@@ -513,9 +507,11 @@ const PanoramaViewer = forwardRef(function PanoramaViewer(
         playVideo(media);
       }
       renderRequest.current = requestRender;
-      captureFrame.current = () => {
-        drawFrame();
-        gl.finish?.();
+      captureFrame.current = (format) => {
+        const width = type === 'video' ? media.videoWidth : media.naturalWidth;
+        const height = type === 'video' ? media.videoHeight : media.naturalHeight;
+        const dimensions = screenshotDimensions(panoramaDensity(width, height), camera.current.fieldOfView, format);
+        return captureCanvas(gl, canvas, dimensions, drawFrame);
       };
       if (type === 'video') {
         animationFrame = window.requestAnimationFrame(render);
@@ -714,7 +710,10 @@ const PanoramaViewer = forwardRef(function PanoramaViewer(
   }
 
   return (
-    <div className={`panorama-viewer${flatProjection ? ' flat-projection' : ''}`}>
+    <div
+      className={`panorama-viewer${flatProjection ? ' flat-projection' : ''}${screenshotFormat ? ' screenshot-preview' : ''}${type === 'video' && screenshotFormat ? ' screenshot-video' : ''}`}
+      style={screenshotFormat ? { '--screenshot-ratio': screenshotFormat.width / screenshotFormat.height } : undefined}
+    >
       {type === 'video' && <video ref={mediaRef} className="panorama-source" playsInline />}
       {type !== 'video' && <img ref={mediaRef} className="panorama-source" alt="" />}
       {type === 'video' && !videoReady && (
