@@ -883,7 +883,7 @@ describe('App', () => {
   });
 
   test.each([
-    ['Donate', 'https://www.privat24.ua/send/krdrh'],
+    ['Donate', 'https://next.privat24.ua/send/k8m2w'],
     ['View changelog', 'https://github.com/shturnev/ubuntu-360-player/releases'],
   ])('preserves the %s external link in Settings', async (label, url) => {
     renderApp();

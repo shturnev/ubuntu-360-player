@@ -27,6 +27,6 @@ We understand the importance of competent design and how this affects the end us
 
 ## SPONSOR
 If you enjoy using 360 Media Viewer and want to say thanks,
-You can make a [donation](https://www.privat24.ua/send/krdrh).
+You can make a [donation](https://next.privat24.ua/send/k8m2w).
 
 We need your support to pay the costs of server services, ADVERTISING, etc.

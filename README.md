@@ -255,7 +255,7 @@ sufficient to make `apt install <package>` work on arbitrary machines.
 - `npm run electron:dist` — alias for `npm run electron:build`; it always builds the renderer before creating the release artifacts.
 
 ## How to help the project?
-* The best way is to [**become a sponsor**](https://www.privat24.ua/send/krdrh) . I will be very grateful to you because it will allow me to focus on development, rather than finding food.
+* The best way is to [**become a sponsor**](https://next.privat24.ua/send/k8m2w) . I will be very grateful to you because it will allow me to focus on development, rather than finding food.
 
 * If you are a designer, you can help with the visual design. Help is needed in the design of [https://viewer360.app/](https://viewer360.app/), and the interface in the application.
 
