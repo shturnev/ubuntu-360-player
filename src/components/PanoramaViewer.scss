@@ -18,6 +18,24 @@
   border: 1px solid $border-soft;
 }
 
+.viewer-panel.screenshot-mode {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  max-height: 96vh;
+}
+
+.viewer-panel.screenshot-mode > .panorama-viewer {
+  grid-area: 1 / 1;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.viewer-panel.screenshot-mode .viewer-controls {
+  grid-area: 2 / 1;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 .viewer-import-status {
   position: absolute;
   top: 3.5rem;
@@ -35,9 +53,14 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
+  max-height: none;
   max-width: none;
   border: 0;
   border-radius: 0;
+}
+
+.viewer-panel.screenshot-mode:fullscreen {
+  display: grid;
 }
 
 .viewer-panel:fullscreen > img,
@@ -65,10 +88,30 @@
 
 .panorama-viewer {
   position: relative;
+  container-type: size;
   width: 100%;
   height: min(82vh, 75vw);
   min-height: 280px;
   background: #000;
+}
+
+.screenshot-preview .panorama-canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(100cqw, calc(100cqh * var(--screenshot-ratio)));
+  height: auto;
+  aspect-ratio: var(--screenshot-ratio);
+  transform: translate(-50%, -50%);
+}
+
+.screenshot-video .panorama-canvas {
+  top: calc((100% - 4.5rem) / 2);
+  width: min(100cqw, calc(max(0px, 100cqh - 4.5rem) * var(--screenshot-ratio)));
+}
+
+.screenshot-preview .insv-notice {
+  display: none;
 }
 
 .panorama-viewer.flat-projection {
@@ -387,7 +430,8 @@
 }
 
 .orientation-correction,
-.lens-correction {
+.lens-correction,
+.screenshot-menu {
   position: absolute;
   right: 1rem;
   bottom: 4.8rem;
@@ -398,6 +442,71 @@
   border-radius: 10px;
   background: $bg-surface-strong;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.screenshot-menu {
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: end;
+  box-sizing: border-box;
+  bottom: 0.5rem;
+  max-height: calc(100% - 1rem);
+  overflow: auto;
+}
+
+.screenshot-menu fieldset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  border: 0;
+}
+
+.screenshot-menu legend {
+  margin-bottom: 0.5rem;
+  color: $text-muted;
+  font-size: 0.78rem;
+}
+
+.screenshot-menu label {
+  position: relative;
+}
+
+.screenshot-menu input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.screenshot-menu label span {
+  display: block;
+  padding: 0.5rem 0.25rem;
+  border: 1px solid $border-strong;
+  border-radius: 8px;
+  color: $text-primary;
+  background: $bg-deep;
+  text-align: center;
+  cursor: pointer;
+}
+
+.screenshot-menu input:checked + span {
+  border-color: $accent;
+  background: $accent-strong;
+  color: #fff;
+}
+
+.screenshot-menu input:focus-visible + span {
+  outline: 2px solid $accent-soft;
+  outline-offset: 2px;
+}
+
+.screenshot-menu input:disabled + span {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .lens-control {

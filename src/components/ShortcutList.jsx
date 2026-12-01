@@ -11,7 +11,7 @@ function ShortcutList() {
       </div>
       <div>
         <dt>Ctrl+P</dt>
-        <dd>Save screenshot of a ready 360° panorama</dd>
+        <dd>Open screenshot menu for a ready 360° panorama</dd>
       </div>
       <div>
         <dt>Ctrl+S</dt>

@@ -16,6 +16,7 @@ export const INSV_FRAGMENT_SHADER = `
   uniform sampler2D lens00;
   uniform sampler2D lens10;
   uniform bool flatProjection;
+  uniform bool screenshotComposition;
   uniform float yaw;
   uniform float pitch;
   uniform float fieldOfView;
@@ -36,8 +37,8 @@ export const INSV_FRAGMENT_SHADER = `
   void main() {
     vec3 direction;
     if (flatProjection) {
-      float longitude = (screenPosition.x - 0.5) * 2.0 * PI;
-      float latitude = (screenPosition.y - 0.5) * PI;
+      float longitude = (screenPosition.x - 0.5) * (screenshotComposition ? min(2.0, aspectRatio) : 2.0) * PI;
+      float latitude = (screenPosition.y - 0.5) * (screenshotComposition ? min(1.0, 2.0 / aspectRatio) : 1.0) * PI;
       direction = vec3(sin(longitude) * cos(latitude), sin(latitude), -cos(longitude) * cos(latitude));
     } else {
       float scale = tan(fieldOfView * 0.5);

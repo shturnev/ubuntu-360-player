@@ -3,6 +3,7 @@ import PanoramaViewer from '../PanoramaViewer.jsx';
 import InsvViewer from './InsvViewer.jsx';
 import { shortcutKey } from '../shortcutKey.js';
 import lensFov from '../lensFov.json';
+import { SCREENSHOT_FORMATS } from '../screenshot.js';
 import './PanoramaViewer.scss';
 
 const OpenFullScreenIcon = () => (
@@ -202,9 +203,13 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
   const flatVideoFrameTimer = useRef(null);
   const flatVideoHasFrame = useRef(false);
   const screenshotSaveInProgress = useRef(false);
+  const screenshotButtonRef = useRef(null);
+  const screenshotMenuRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [canSaveScreenshot, setCanSaveScreenshot] = useState(false);
   const [isSavingScreenshot, setIsSavingScreenshot] = useState(false);
+  const [screenshotOpen, setScreenshotOpen] = useState(false);
+  const [screenshotFormat, setScreenshotFormat] = useState(SCREENSHOT_FORMATS[0]);
   const [orientationOpen, setOrientationOpen] = useState(false);
   const [orientation, setOrientation] = useState(DEFAULT_ORIENTATION);
   const [isSavingOrientation, setIsSavingOrientation] = useState(false);
@@ -227,7 +232,14 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
     setOrientationOpen(false);
     setOrientation(DEFAULT_ORIENTATION);
     setOrientationSaveError('');
+    setScreenshotOpen(false);
   }, [showingItem?.origPath, showingItem?.bigName]);
+
+  useEffect(() => {
+    if (!screenshotOpen) return undefined;
+    screenshotMenuRef.current?.querySelector('input:checked')?.focus();
+    return () => screenshotButtonRef.current?.focus();
+  }, [screenshotOpen]);
 
   useEffect(() => {
     lensOperationRef.current += 1;
@@ -264,6 +276,13 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (metadataOpen || shortcutsBlocked) return;
+      if (screenshotOpen) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          if (!screenshotSaveInProgress.current) setScreenshotOpen(false);
+        }
+        if (event.target?.closest?.('.screenshot-menu') || ['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      }
       if (lensOpen && event.key === 'Escape') {
         event.preventDefault();
         closeLensCorrection();
@@ -314,6 +333,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
     showingItem?.type,
     showingItem?.insv,
     shortcutsBlocked,
+    screenshotOpen,
   ]);
 
   useEffect(() => {
@@ -361,6 +381,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (
+        !event.defaultPrevented &&
         event.key === 'Escape' &&
         panelRef.current &&
         document.fullscreenElement === panelRef.current &&
@@ -453,6 +474,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
         event.metaKey ||
         !['i', 'o'].includes(key) ||
         metadataOpen ||
+        screenshotOpen ||
         (key === 'i' && orientationOpen) ||
         shortcutsBlocked ||
         document.querySelector('[aria-modal="true"]') ||
@@ -471,10 +493,11 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
     return () => document.removeEventListener('keydown', handleViewerShortcut);
   });
 
-  const saveScreenshot = async () => {
+  const openScreenshot = () => {
     if (
       (flatView && !showingItem.insv) ||
       orientationOpen ||
+      lensOpen ||
       metadataOpen ||
       shortcutsBlocked ||
       !canSaveScreenshot ||
@@ -483,11 +506,15 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
       !onSaveScreenshot
     )
       return;
+    setScreenshotOpen(true);
+  };
 
+  const saveScreenshot = async () => {
+    if (!screenshotOpen || screenshotSaveInProgress.current || !canSaveScreenshot || !panoramaRef.current) return;
     screenshotSaveInProgress.current = true;
     setIsSavingScreenshot(true);
     try {
-      const screenshot = await panoramaRef.current.captureScreenshot();
+      const screenshot = await panoramaRef.current.captureScreenshot(screenshotFormat);
       const data = await screenshot.arrayBuffer();
       const result = await onSaveScreenshot(data);
       if (result?.success || result?.cancelled) return;
@@ -500,7 +527,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
     }
   };
 
-  useImperativeHandle(ref, () => ({ saveScreenshot }));
+  useImperativeHandle(ref, () => ({ openScreenshot }));
 
   const setOrientationValue = (key, value) => {
     if (!Number.isFinite(value)) return;
@@ -563,7 +590,11 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
 
   return (
     <div className="viewer-overlay" onClick={onClose}>
-      <div ref={panelRef} className="viewer-panel" onClick={(event) => event.stopPropagation()}>
+      <div
+        ref={panelRef}
+        className={`viewer-panel${screenshotOpen ? ' screenshot-mode' : ''}`}
+        onClick={(event) => event.stopPropagation()}
+      >
         {importStatus}
         <button type="button" className="close-viewer" onClick={onClose}>
           ✕
@@ -580,6 +611,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
             onToggleFullscreen={toggleFullscreen}
             isFullscreen={isFullscreen}
             onCaptureReadyChange={setCanSaveScreenshot}
+            screenshotFormat={screenshotOpen ? screenshotFormat : null}
           />
         ) : usePanoramaRenderer ? (
           <PanoramaViewer
@@ -595,6 +627,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
             onToggleFullscreen={toggleFullscreen}
             isFullscreen={isFullscreen}
             onCaptureReadyChange={setCanSaveScreenshot}
+            screenshotFormat={screenshotOpen ? screenshotFormat : null}
             orientation={orientation}
             flatProjection={flatView}
             isOrientationEditing={orientationOpen}
@@ -653,10 +686,15 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
           </div>
         )}
         <div className="viewer-controls">
-          <button type="button" onClick={onPrevious} disabled={items.length < 2} aria-label="Previous media">
+          <button
+            type="button"
+            onClick={onPrevious}
+            disabled={screenshotOpen || items.length < 2}
+            aria-label="Previous media"
+          >
             <ArrowLeftIcon />
           </button>
-          <button type="button" onClick={onToggleFlatView} disabled={orientationOpen}>
+          <button type="button" onClick={onToggleFlatView} disabled={orientationOpen || screenshotOpen}>
             {flatView ? '360° view' : 'Flat view'}
           </button>
 
@@ -671,11 +709,14 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
             </button>
             {(!flatView || showingItem.insv) && canSaveScreenshot && (
               <button
+                ref={screenshotButtonRef}
                 type="button"
-                onClick={saveScreenshot}
+                onClick={openScreenshot}
                 disabled={isSavingScreenshot}
-                aria-label="Save screenshot"
-                title="Save screenshot (Ctrl+P)"
+                aria-label="Open screenshot menu"
+                aria-expanded={screenshotOpen}
+                aria-controls="screenshot-menu"
+                title="Screenshot (Ctrl+P)"
                 aria-busy={isSavingScreenshot}
               >
                 {isSavingScreenshot ? 'Saving screenshot…' : <CameraIcon />}
@@ -685,6 +726,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
               <button
                 type="button"
                 onClick={toggleOrientationCorrection}
+                disabled={screenshotOpen}
                 aria-expanded={orientationOpen}
                 aria-controls="orientation-correction"
                 aria-label="Adjust panorama orientation"
@@ -697,6 +739,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
               <button
                 type="button"
                 onClick={() => (lensOpen ? closeLensCorrection() : setLensOpen(true))}
+                disabled={screenshotOpen}
                 aria-expanded={lensOpen}
                 aria-controls="lens-correction"
                 aria-label="Adjust lens field of view"
@@ -709,6 +752,7 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
               ref={metadataButtonRef}
               type="button"
               onClick={openMetadata}
+              disabled={screenshotOpen}
               title="Show media information (I)"
               aria-label="Info"
             >
@@ -718,15 +762,57 @@ const ViewerOverlay = forwardRef(function ViewerOverlay(
           <button
             type="button"
             onClick={onDelete}
-            disabled={Boolean(showingItem.insv)}
+            disabled={Boolean(showingItem.insv) || screenshotOpen}
             title={showingItem.insv ? 'Deletion of INSV pairs is not available.' : 'Delete'}
           >
             Delete
           </button>
-          <button type="button" onClick={onNext} disabled={items.length < 2} aria-label="Next media">
+          <button type="button" onClick={onNext} disabled={screenshotOpen || items.length < 2} aria-label="Next media">
             <ArrowRightIcon />
           </button>
         </div>
+        {screenshotOpen && (
+          <section id="screenshot-menu" ref={screenshotMenuRef} className="screenshot-menu" aria-label="Screenshot">
+            <div className="orientation-correction-header">
+              <div>
+                <strong>Screenshot</strong>
+                <p>Choose a format and adjust the view.</p>
+              </div>
+              <button
+                type="button"
+                className="icon-button small"
+                onClick={() => setScreenshotOpen(false)}
+                disabled={isSavingScreenshot}
+                aria-label="Close screenshot menu"
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <fieldset disabled={isSavingScreenshot}>
+              <legend>Aspect ratio</legend>
+              {SCREENSHOT_FORMATS.map((format) => (
+                <label key={format.label}>
+                  <input
+                    type="radio"
+                    name="screenshot-format"
+                    value={format.label}
+                    checked={screenshotFormat.label === format.label}
+                    onChange={() => setScreenshotFormat(format)}
+                  />
+                  <span>{format.label}</span>
+                </label>
+              ))}
+            </fieldset>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={saveScreenshot}
+              disabled={isSavingScreenshot || !canSaveScreenshot}
+            >
+              {isSavingScreenshot ? 'Saving screenshot…' : 'Save screenshot'}
+            </button>
+          </section>
+        )}
         {orientationOpen && (
           <section
             id="orientation-correction"

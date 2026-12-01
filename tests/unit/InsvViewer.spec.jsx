@@ -16,6 +16,17 @@ describe('INSV viewer', () => {
     gl = {
       TEXTURE0: 33984,
       NO_ERROR: 0,
+      MAX_TEXTURE_SIZE: 1,
+      MAX_VIEWPORT_DIMS: 2,
+      MAX_RENDERBUFFER_SIZE: 3,
+      get drawingBufferWidth() {
+        return document.querySelector('.panorama-canvas')?.width;
+      },
+      get drawingBufferHeight() {
+        return document.querySelector('.panorama-canvas')?.height;
+      },
+      isContextLost: jest.fn(() => false),
+      finish: jest.fn(),
       createShader: jest.fn(() => ({})),
       shaderSource: jest.fn(),
       compileShader: jest.fn(),
@@ -45,7 +56,7 @@ describe('INSV viewer', () => {
       uniform1f: jest.fn(),
       uniform4f: jest.fn(),
       pixelStorei: jest.fn(),
-      getParameter: jest.fn(() => 4096),
+      getParameter: jest.fn((key) => (key === 2 ? [8192, 8192] : 8192)),
       getError: jest.fn(() => 0),
       texImage2D: jest.fn(),
       deleteTexture: jest.fn(),
@@ -92,9 +103,9 @@ describe('INSV viewer', () => {
     expect(createInsvPlayback).toHaveBeenCalledTimes(1);
     expect(controller.destroy).not.toHaveBeenCalled();
     rerender(<InsvViewer sources={sources} frameRate={30} flatProjection />);
-    expect(gl.uniform1i).toHaveBeenLastCalledWith('flatProjection', 1);
+    expect(gl.uniform1i).toHaveBeenCalledWith('flatProjection', 1);
     rerender(<InsvViewer sources={sources} frameRate={30} />);
-    expect(gl.uniform1i).toHaveBeenLastCalledWith('flatProjection', 0);
+    expect(gl.uniform1i).toHaveBeenCalledWith('flatProjection', 0);
     act(() => handlers.onFrame([1.03, 1]));
     expect(gl.texImage2D).toHaveBeenCalledTimes(4);
     act(() => handlers.onFrame([1.03, 1.03]));
@@ -345,18 +356,25 @@ describe('INSV viewer', () => {
           />
         );
         await waitFor(() => expect(createInsvPlayback).toHaveBeenCalled());
-        expect(screen.queryByRole('button', { name: 'Save screenshot' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Open screenshot menu' })).not.toBeInTheDocument();
         document.querySelectorAll('video').forEach((video) => {
           Object.defineProperty(video, 'readyState', { value: 2, configurable: true });
           Object.defineProperty(video, 'videoWidth', { value: 2880, configurable: true });
           Object.defineProperty(video, 'videoHeight', { value: 2880, configurable: true });
         });
         act(() => handlers.onFrame([1, 1]));
+        controller.pause.mockClear();
+        fireEvent.click(screen.getByRole('button', { name: 'Open screenshot menu' }));
+        fireEvent.click(screen.getByRole('radio', { name: '3:4' }));
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save screenshot' })));
         expect(encode).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.92);
         expect(onSaveScreenshot).toHaveBeenCalledWith(bytes);
+        expect(gl.uniform1i).toHaveBeenCalledWith('screenshotComposition', 1);
+        expect(gl.uniform1f).toHaveBeenCalledWith('lensFieldOfView', 183.3);
+        expect(gl.uniform4f).toHaveBeenCalledWith('horizonRotation', 0, 0, 0, 1);
+        expect(controller.pause).not.toHaveBeenCalled();
         act(() => handlers.onError('Source changed.'));
-        expect(screen.queryByRole('button', { name: 'Save screenshot' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Open screenshot menu' })).not.toBeInTheDocument();
       } finally {
         encode.mockRestore();
       }

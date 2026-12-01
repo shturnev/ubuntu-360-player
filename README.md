@@ -81,6 +81,29 @@ spherical export. Full-video export, pair deletion, and manual orientation
 correction are unavailable for INSV pairs. Audio is played only from the first
 lens; recordings with audio only in the second lens currently play silently.
 
+### Screenshots
+
+The camera button or `Ctrl+P` opens a composition preview. Choose 16:9, 9:16,
+4:3, 3:4, or 1:1, adjust the view, and select **Save screenshot**. Closing the
+menu restores the normal view. INSV also supports screenshots in Flat view;
+other Flat and fallback views do not.
+
+JPEG resolution is independent of window size and display scaling. For an
+equirectangular image or decoded video frame, angular density is
+`min(width / (2π), height / π)` pixels per radian. For INSV it is the smaller
+of the two lens diameters (shortest decoded frame dimension times 0.97) divided
+by the configured lens FOV in radians. For vertical FOV `v` and aspect `a`,
+the horizontal angular span is `2 atan(a tan(v/2))`. The output is the largest
+integer multiple of the selected ratio whose dimensions do not exceed those
+angular spans times the density. INSV Flat view instead uses the angular spans
+of the centered, aspect-preserving crop of the 2:1 spherical projection.
+This is a consistent estimate of sector detail, not a rectangular source crop
+or a guarantee of uniform per-pixel source sampling.
+
+The app reports an error instead of silently resizing if the output exceeds
+GPU viewport or renderbuffer limits, 32 Mi pixels, or the 50 MiB JPEG limit.
+Video playback is not paused for capture.
+
 ## Where to download the 360 Media Viewer?
 [https://viewer360.app/](https://viewer360.app/) or check the [release page](https://github.com/shturnev/ubuntu-360-player/releases)
 
@@ -149,7 +172,7 @@ is open. The browser defaults for `Ctrl+O`, `Ctrl+Shift+O`, `Ctrl+P`,
 | --- | --- |
 | `Ctrl+O` | Open a folder for import. |
 | `Ctrl+Shift+O` | Add media files to the current library. |
-| `Ctrl+P` | Save a screenshot of the ready 360° panorama. Also available in Flat view for INSV pairs; unavailable in other Flat views or fallback. |
+| `Ctrl+P` | Open the screenshot menu for a ready 360° panorama or an INSV pair in Flat view. |
 | `Ctrl+S` | Save a byte-for-byte copy of the current cached media file, which may differ from the original after conversion or orientation correction. Not available for INSV pairs. |
 | `F1` | Open Settings. |
 | `I` | Show information about the current media; pauses video. |
