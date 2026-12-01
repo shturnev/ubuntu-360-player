@@ -62,6 +62,16 @@ function jpegWithUnknownMakerNotes() {
   return Buffer.concat([jpeg.subarray(0, 2), header, payload, jpeg.subarray(2)]);
 }
 
+function addMalformedIccProfile(image) {
+  const profile = Buffer.alloc(623);
+  Buffer.from('0000026000000000040000006d6e74725247422058595a2007e60001000100000000000061637370', 'hex').copy(profile);
+  const payload = Buffer.concat([Buffer.from('ICC_PROFILE\0'), Buffer.from([1, 1]), profile]);
+  const header = Buffer.alloc(4);
+  header.writeUInt16BE(0xffe2, 0);
+  header.writeUInt16BE(payload.length + 2, 2);
+  return Buffer.concat([image.subarray(0, 2), header, payload, image.subarray(2)]);
+}
+
 describe('cached image EXIF', () => {
   let directory;
 
@@ -150,6 +160,25 @@ describe('cached image EXIF', () => {
     expect(warn).toHaveBeenCalledWith('ExifTool: Unrecognized MakerNotes');
   });
 
+  test('preserves the complete EXIF block when the source has a malformed ICC profile', async () => {
+    const source = path.join(directory, 'source.insp');
+    const target = path.join(directory, 'derived.jpg');
+    fs.writeFileSync(source, jpeg);
+    fs.writeFileSync(target, jpeg);
+    tool('-overwrite_original', '-Make=Insta360', '-Model=Camera', source);
+    const original = addMalformedIccProfile(fs.readFileSync(source));
+    fs.writeFileSync(source, original);
+    expect(tool('-s3', '-Warning', source).toString()).toContain('Bad length ICC_Profile (length 608)');
+    const originalExif = exif(source);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await Media.syncCachedExif(source, target, () => true);
+
+    expect(exif(target)).toEqual(originalExif);
+    expect(fs.readFileSync(source)).toEqual(original);
+    expect(warn).toHaveBeenCalledWith('ExifTool: Bad length ICC_Profile (length 608)');
+  });
+
   test('does not replace a derived cache file after its library becomes stale', async () => {
     const source = path.join(directory, 'source.jpg');
     const target = path.join(directory, 'derived.jpg');
@@ -176,7 +205,9 @@ describe('cached image EXIF', () => {
     const exported = path.join(directory, 'export.jpg');
     fs.writeFileSync(jpg, jpeg);
     tool('-overwrite_original', '-Make=Insta360', '-Model=Camera', jpg);
+    fs.writeFileSync(jpg, addMalformedIccProfile(fs.readFileSync(jpg)));
     fs.renameSync(jpg, source);
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const send = jest.fn();
       const model = new MainModelClass({ webContents: { send } });

@@ -544,6 +544,31 @@ describe('Media', () => {
     );
   });
 
+  test.each(['other warning', 'different file', 'tool failure'])(
+    'does not suppress %s when processing an invalid source ICC profile',
+    async (condition) => {
+      const source = path.join(tempDir, 'source.insp');
+      const target = path.join(tempDir, '.sht-vr-player', 'static', 'big', 'derived.jpg');
+      fs.writeFileSync(source, 'source');
+      writeJpeg(target);
+      const original = fs.readFileSync(target);
+      const iccWarning = `Warning: Bad length ICC_Profile (length 608) - ${
+        condition === 'different file' ? target : source
+      }\n`;
+      const stderr =
+        condition === 'other warning' ? `${iccWarning}Warning: Invalid EXIF data - ${source}\n` : iccWarning;
+      const error = condition === 'tool failure' ? new Error('ExifTool failed') : null;
+      execFile.mockImplementationOnce((_command, _args, callback) => callback(error, '', stderr));
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(Media.syncCachedExif(source, target, () => true)).rejects.toThrow(
+        'Unable to preserve EXIF metadata.'
+      );
+      expect(fs.readFileSync(target)).toEqual(original);
+    }
+  );
+
   test('restores both cache files when replacing the thumbnail fails', async () => {
     const filePath = path.join(tempDir, 'panorama.jpg');
     fs.writeFileSync(filePath, 'image');
