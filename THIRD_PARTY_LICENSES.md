@@ -57,6 +57,9 @@ Chromium as `LICENSE` and `LICENSES.chromium.html` next to the executable.
 
 ## Other npm dependencies
 
+The app bundles [`cross-spawn`](https://github.com/moxystudio/node-cross-spawn) 7.1.2 (MIT) on Linux and Windows
+as a dependency of `gm`.
+
 The remaining runtime dependencies (React, Vite build output, Express and others) are distributed under permissive
 licenses (MIT, ISC, BSD, Apache-2.0). Their names, versions and licenses are listed in `package.json` and in each
 package's own `LICENSE` file inside `node_modules`.
